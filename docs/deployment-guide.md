@@ -1,85 +1,186 @@
-# Deployment Guide - Smart CRM L8 (SE) - BT3
+# Deployment Guide – Smart CRM L8
 
 ## 1. Environment requirements
-- **Operating systems:** Windows 10/11 with PowerShell 5.1+; or Linux/macOS with a shell.
-- **Software:** Docker Desktop with Docker Compose v2 (or Docker Engine + Compose plugin) and Git. Node.js and PostgreSQL are **not required on the host**.
-- **Resources:** At least 4 GB available RAM and 2 GB free disk space are recommended for this prototype.
-- **Free TCP ports:** 3000 (Express API) and 5173 (React/Vite frontend). PostgreSQL is reachable only inside the Compose network.
-- **Images:** Node 22 Alpine (backend/frontend), PostgreSQL 17 Alpine.
-- **Security:** This is a local demonstration, not a public production deployment. The example credentials in `.env.example` are **public demo values**, not private secrets. Replace them before use beyond localhost.
 
-## 2. Reproduce from a clean clone (two setup commands)
-First, clone the **v1.0** tag into an empty directory. This is a source retrieval step, not an application setup command:
+The project uses Docker Compose to run the application and its supporting services.
+
+Required environment:
+
+- Git
+- Docker Desktop
+- Docker Compose
+- A computer running Windows, Linux, or macOS
+
+The project contains the following services:
+
+| Service | Description |
+|---|---|
+| `app` | Backend API |
+| `db` | PostgreSQL database |
+| `frontend` | Web application |
+
+Docker Compose is used to build and start the services. The database and application health checks help verify that the services are ready.
+
+## 2. Reproduce from a clean clone
+
+To reproduce the submitted version, clone the published GitHub repository at tag `v1.0`.
 
 ```powershell
-git clone --branch v1.0 https://github.com/pvthach25/CDTN-L8.git CDTN-L8-BT3
-cd CDTN-L8-BT3
+git clone --branch v1.0 --depth 1 https://github.com/pvthach25/CDTN-L8.git CDTN-L8-v1.0-check
+cd CDTN-L8-v1.0-check
 ```
 
-Then execute exactly these **two setup commands** in PowerShell:
+Verify the checked-out version:
+
+```powershell
+git describe --tags
+```
+
+Expected output:
+
+```text
+v1.0
+```
+
+This step ensures that the deployment is performed from the submitted release rather than from an unverified local development version.
+
+## 3. Setup steps
+
+Perform the following steps from the project root directory.
+
+### Step 1: Create the environment file
+
+Copy the example environment file:
 
 ```powershell
 Copy-Item .env.example .env
+```
+
+For Linux or macOS, use:
+
+```bash
+cp .env.example .env
+```
+
+Review the environment variables in `.env` and configure them according to the project requirements.
+
+Do not commit the `.env` file to the repository because it may contain local configuration or credentials.
+
+### Step 2: Build and start the application
+
+Run:
+
+```powershell
 docker compose up -d --build
 ```
 
-On Linux/macOS, use `cp .env.example .env` as the first setup command. Compose starts PostgreSQL, applies the SQL schema and sample data on a **new** volume, starts the API, creates the demo administrator if missing, and starts the frontend. The API bootstrap assigns legacy sample surveys to that administrator. All three services have healthchecks.
+Docker Compose builds the required images and starts the backend, database, and frontend services.
 
-**Demo sign-in (localhost only):** `ADMIN_USERNAME` and `ADMIN_PASSWORD` are the values in the copied `.env` file. Do not publish a real password in screenshots. If using an **existing** database volume, the bootstrap does not overwrite the password of an existing admin; sign in with that account's existing password or rotate it with `scripts/create-admin.js`.
+Wait until the services finish starting and their health checks report the appropriate status.
 
-## 3. Environment variables
-| Variable | Purpose | Example | Required? |
-|---|---|---|---|
-| `PORT` | Express API listening port inside the container | `3000` | Optional (default 3000) |
-| `POSTGRES_DB` | PostgreSQL database name | `smart_crm_l8` | Yes |
-| `POSTGRES_USER` | PostgreSQL role | `smartcrm` | Yes |
-| `POSTGRES_PASSWORD` | PostgreSQL password (demo placeholder only) | `change_me` | Yes |
-| `DATABASE_URL` | Connection URI for manual execution outside Compose; Compose constructs its own internal URI | `postgresql://smartcrm:change_me@db:5432/smart_crm_l8` | Only outside Compose |
-| `ADMIN_USERNAME` | Bootstrap admin account name | `admin` | Yes for automatic sign-in setup |
-| `ADMIN_PASSWORD` | Bootstrap admin password; minimum 12 characters | `DEMO_ONLY_CHANGE_BEFORE_DEPLOY_2026` | Yes for automatic sign-in setup |
+## 4. Environment variables
 
-**Do not commit `.env`**. The example credentials are intentionally non-secret demonstration placeholders. Use unique passwords before sharing a deployment.
+The project provides `.env.example` as a template for the required environment variables.
 
-## 4. Sample data and initialization
-For a **new database volume**, Compose mounts these SQL files in order:
-1. `database/migrations/001_create_tables.sql` (business tables);
-2. `database/migrations/002_create_auth_tables.sql` (authentication tables);
-3. `database/migrations/003_add_survey_owner.sql` (survey ownership column);
-4. `database/seeds/001_seed_data.sql` (one sample customer, service center, technician, CLOSED ticket and survey).
+Before starting the application:
 
-The app bootstrap inserts one administrator only if it does not already exist, then assigns the legacy sample survey to that administrator. Initial counts should be **1** for each of `customer`, `service_center`, `technician`, `ticket`, `survey_response` and `app_user`; `auth_session` is **0** until sign-in. The schema has **7 tables**. Data is stored in the named `postgres_data` volume. On subsequent starts, initialization scripts are not rerun and seed rows must not duplicate.
+1. Copy `.env.example` to `.env`.
+2. Review the configuration values.
+3. Set the values required for the local deployment.
+4. Keep the actual `.env` file out of version control.
 
-## 5. Verify a successful deployment
-Execute the following checks **after** the two setup commands:
+The environment file is used by Docker Compose and the application to configure the database connection and other runtime settings.
+
+## 5. Sample data and initialization
+
+The database is initialized through the project's database setup and initialization process.
+
+After starting the services:
+
+- Confirm that the database service is healthy.
+- Confirm that the application can connect to the database.
+- Check that the expected sample data is available.
+- Use the demo account information provided by the project documentation or initialization instructions.
+
+If the database volume already exists, Docker Compose may reuse the existing database data instead of initializing a completely new database.
+
+For a clean deployment, use a fresh clone and a new Docker Compose project with its own database volume.
+
+## 6. Verify a successful deployment
+
+After the services have started, verify the deployment using the following checks.
+
+### Check service status
 
 ```powershell
 docker compose ps
-Invoke-RestMethod http://localhost:3000/health
-docker compose exec app npm test
 ```
 
-Expected: `db`, `app` and `frontend` show **healthy**; `/health` returns `status=ok` and `database=connected`; unit tests report **25 PASS / 0 FAIL**. Open `http://localhost:5173`, sign in with the local demo account, and confirm the seeded survey appears in the list/detail view.
+Confirm that the required services are running and that their health checks are successful where configured.
 
-To verify seed counts:
+### Check backend health
 
-```powershell
-docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT (SELECT COUNT(*) FROM ticket) AS tickets, (SELECT COUNT(*) FROM survey_response) AS surveys;"'
+Open the backend health endpoint:
+
+```text
+http://localhost:3000/health
 ```
 
-On an untouched new volume, the expected output is `tickets=1`, `surveys=1`. Re-run `docker compose up -d --build` and verify the counts remain unchanged. This is the **second-run reproducibility** check.
+The endpoint should return a successful health response.
 
-To stop containers without deleting data:
+### Open the frontend
+
+Open the web application:
+
+```text
+http://localhost:5173
+```
+
+Confirm that the frontend loads successfully.
+
+### Verify application functionality
+
+Use the application interface to verify that:
+
+- The login page is accessible.
+- The application can connect to the backend.
+- The main application pages can be opened.
+- The available sample data can be displayed.
+- The application does not show unexpected system errors.
+
+### Verify owner authorization
+
+The owner authorization test uses two separate user accounts and their respective authentication tokens.
+
+The expected result is:
+
+- The owner can access their own survey.
+- Another user cannot access that survey.
+- The API returns the expected authorization response.
+
+The test result and screenshot are documented in the project's test evidence.
+
+## 7. Stop the application
+
+To stop the services without deleting the database volume, run:
 
 ```powershell
 docker compose down
 ```
 
-For an **isolated disposable** test stack, run:
+To start the application again:
 
 ```powershell
-docker compose -p smartcrm_bt3_clean -f compose.yaml -f compose.clean-test.yaml up -d --build
+docker compose up -d
 ```
 
-This uses API port **3002** and frontend port **5175**. To destroy **only this test volume**, run `docker compose -p smartcrm_bt3_clean -f compose.yaml -f compose.clean-test.yaml down -v`. **Never run `down -v` on the primary stack if its data must be retained.**
+The existing database volume is retained when using `docker compose down`.
 
-**Known limitations:** The owner-scope protection covers survey API records; ticket endpoints remain shared among authenticated users and should be restricted further for a multi-tenant production system. This prototype does not implement rate limiting, TLS termination or CI/CD.
+## 8. Known limitations
+
+- The deployment requires Docker and Docker Compose to be installed and working.
+- Environment variables must be configured before starting the application.
+- Existing Docker volumes may contain data from previous runs.
+- The application should be tested using the published release tag to ensure that the submitted version can be reproduced.
+- Some test cases may require separate user accounts or authentication tokens.
+- The deployment guide describes the reproducible local Docker environment and does not claim that the application has been deployed to a public production server.
